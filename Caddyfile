@@ -1,0 +1,33 @@
+# Caddy reverse proxy for maze.bz (deploy on 192.168.1.252).
+#
+# Caddy is the single HTTPS front door on ports 80/443. It:
+#   - proxies /nova/*  -> nova-bridge on 127.0.0.1:6010 (WebSockets auto-handled)
+#   - proxies everything else -> Abyss Web Server (moved to a loopback back-port)
+#
+# Caddy automatically obtains + renews a Let's Encrypt certificate for maze.bz,
+# so https://maze.bz/ and wss://maze.bz/nova/ws both work with no mixed content.
+#
+# PREREQS on 192.168.1.252:
+#   1. Reconfigure Abyss to listen on 127.0.0.1:8080 instead of 80/443
+#      (Abyss console -> Configure -> Hosts/Listeners). Abyss must NOT bind
+#      80/443 anymore or Caddy can't start.
+#   2. nova-bridge running and serving on :6010 (curl http://localhost:6010/nova/).
+#   3. Router forwards TCP 80 and 443 to 192.168.1.252 (80 is needed for the
+#      Let's Encrypt HTTP-01 challenge; keep it open).
+#   4. Firewall allows inbound 80/443 on the box.
+#
+# RUN:  caddy run --config Caddyfile
+#   (or install as a service:  caddy start --config Caddyfile)
+
+maze.bz {
+	# Nova bridge (the web chat UI + its WebSocket). Caddy proxies WebSocket
+	# upgrades automatically. The backend serves /nova/ and /nova/ws directly.
+	handle /nova/* {
+		reverse_proxy 127.0.0.1:6010
+	}
+
+	# Everything else -> the existing Abyss site on its loopback back-port.
+	handle {
+		reverse_proxy 127.0.0.1:8080
+	}
+}
